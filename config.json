@@ -4,23 +4,65 @@
   "author": "Matze",
   "voice": "de-AT-JonasNeural",
   "speech_rate": "+5%",
-  "gemini_models": ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"],
+  "gemini_models": [
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite"
+  ],
   "keep_episodes": 20,
   "max_items_for_ai": 70,
   "feeds": [
-    {"name": "Search Engine Land", "url": "https://searchengineland.com/feed"},
-    {"name": "Search Engine Roundtable", "url": "https://www.seroundtable.com/index.xml"},
-    {"name": "Search Engine Journal", "url": "https://www.searchenginejournal.com/feed/"},
-    {"name": "Google Search Central Blog", "url": "https://developers.google.com/static/search/blog/feed.xml"},
-    {"name": "Google Ads & Commerce Blog", "url": "https://blog.google/products/ads-commerce/rss/"},
-    {"name": "PPC Land", "url": "https://ppc.land/rss/"},
-    {"name": "Social Media Today", "url": "https://www.socialmediatoday.com/feeds/news/"},
-    {"name": "Meta Newsroom", "url": "https://about.fb.com/news/feed/"},
-    {"name": "TikTok Newsroom", "url": "https://newsroom.tiktok.com/en-us/rss"},
-    {"name": "Marketing AI Institute", "url": "https://www.marketingaiinstitute.com/blog/rss.xml"},
-    {"name": "OMR", "url": "https://omr.com/de/daily/feed/"},
-    {"name": "t3n", "url": "https://t3n.de/rss.xml"},
-    {"name": "Sistrix", "url": "https://www.sistrix.de/news/feed/"},
-    {"name": "Online Marketing Praxis", "url": "https://www.onlinemarketing-praxis.de/feed"}
+    {
+      "name": "Search Engine Land",
+      "url": "https://news.google.com/rss/search?q=site:searchengineland.com+when:3d&hl=en-US&gl=US&ceid=US:en"
+    },
+    {
+      "name": "Search Engine Roundtable",
+      "url": "https://www.seroundtable.com/index.xml"
+    },
+    {
+      "name": "Search Engine Journal",
+      "url": "https://www.searchenginejournal.com/feed/"
+    },
+    {
+      "name": "Google Search Central Blog",
+      "url": "https://developers.google.com/static/search/blog/feed.xml"
+    },
+    {
+      "name": "Google Ads & Commerce Blog",
+      "url": "https://blog.google/products/ads-commerce/rss/"
+    },
+    {
+      "name": "PPC Land",
+      "url": "https://ppc.land/rss/"
+    },
+    {
+      "name": "Social Media Today",
+      "url": "https://www.socialmediatoday.com/feeds/news/"
+    },
+    {
+      "name": "Meta Newsroom",
+      "url": "https://about.fb.com/news/feed/"
+    },
+    {
+      "name": "TikTok Newsroom",
+      "url": "https://news.google.com/rss/search?q=site:newsroom.tiktok.com+when:7d&hl=en-US&gl=US&ceid=US:en"
+    },
+    {
+      "name": "Marketing AI Institute",
+      "url": "https://www.marketingaiinstitute.com/blog/rss.xml"
+    },
+    {
+      "name": "OMR",
+      "url": "https://omr.com/de/feed"
+    },
+    {
+      "name": "t3n",
+      "url": "https://t3n.de/rss.xml"
+    },
+    {
+      "name": "Sistrix",
+      "url": "https://www.sistrix.de/feed/"
+    }
   ]
 }
