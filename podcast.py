@@ -31,6 +31,10 @@ EPISODES_DIR = SITE / "episodes"
 STATE_FILE = SITE / "episodes.json"
 VIENNA = ZoneInfo("Europe/Vienna")
 CONFIG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+    "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.8",
+}
 
 
 def log(msg):
@@ -59,7 +63,7 @@ def collect_news(since_utc):
     items, seen = [], set()
     for feed in CONFIG["feeds"]:
         try:
-            resp = requests.get(feed["url"], timeout=20, headers={"User-Agent": "Mozilla/5.0 (podcast-bot)"})
+            resp = requests.get(feed["url"], timeout=20, headers=HEADERS)
             resp.raise_for_status()
             parsed = feedparser.parse(resp.content)
         except Exception as e:  # eine kaputte Quelle soll nicht alles stoppen
@@ -136,7 +140,7 @@ def write_script(items, datum):
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                     headers={"x-goog-api-key": key, "Content-Type": "application/json"},
                     json=body,
-                    timeout=180,
+                    timeout=300,
                 )
                 if r.status_code in (429, 500, 503):
                     raise RuntimeError(f"{r.status_code}: {r.text[:200]}")
