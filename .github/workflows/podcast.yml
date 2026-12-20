@@ -1,0 +1,67 @@
+name: Podcast-Folge erstellen
+
+on:
+  schedule:
+    # GitHub rechnet in UTC. Zwei Starts, damit es im Sommer und Winter klappt:
+    # Winter: 4:17 + 5:17 Wien, Sommer: 5:17 + 6:17 Wien. Der zweite Start
+    # macht nichts, wenn die Folge schon da ist (= eingebauter Ersatzversuch).
+    - cron: "17 3 * * 1-5"
+    - cron: "17 4 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Neue Folge erzwingen (auch wenn heute schon eine da ist)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: podcast
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Programme installieren
+        run: pip install -r requirements.txt
+
+      - name: Bisherige Folgen holen
+        run: |
+          git clone --depth 1 --branch gh-pages \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" site \
+            || mkdir -p site
+          rm -rf site/.git
+
+      - name: Folge erzeugen
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FORCE: ${{ inputs.force && '1' || '0' }}
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          REPO="${GITHUB_REPOSITORY#*/}"
+          export SITE_URL="https://${OWNER}.github.io/${REPO}"
+          cp cover.png site/cover.png
+          touch site/.nojekyll
+          python podcast.py
+
+      - name: Veröffentlichen
+        run: |
+          cd site
+          git init -q -b gh-pages
+          git config user.name "podcast-bot"
+          git config user.email "podcast-bot@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Folge $(TZ=Europe/Vienna date +%F)"
+          git push -q --force \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
