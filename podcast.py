@@ -113,6 +113,9 @@ Regeln:
 - Länge: 800 bis 1300 Wörter (das sind etwa 6 bis 9 Minuten).
 - Erfinde nichts, was nicht in den Meldungen steht.
 
+Vorlieben des Hörers (haben Vorrang vor den Regeln oben, z. B. bei Länge und Themen):
+{vorlieben}
+
 Antworte als JSON mit genau diesen Feldern:
 {{"title": "kurzer Folgentitel mit dem wichtigsten Thema",
   "script": "das komplette Sprechskript",
@@ -123,14 +126,10 @@ Meldungen:
 """
 
 
-def write_script(items, datum):
-    meldungen = "\n".join(
-        f"[{i}] ({it['source']}) {it['title']} — {it['summary']}" for i, it in enumerate(items)
-    )
-    body = {
-        "contents": [{"parts": [{"text": PROMPT.format(datum=datum, meldungen=meldungen)}]}],
-        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.7},
-    }
+def gemini(prompt, as_json):
+    body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.7}}
+    if as_json:
+        body["generationConfig"]["responseMimeType"] = "application/json"
     key = os.environ["GEMINI_API_KEY"]
     last_error = None
     for model in CONFIG["gemini_models"]:
@@ -149,18 +148,91 @@ def write_script(items, datum):
                     log("  ! " + last_error)
                     break
                 r.raise_for_status()
-                text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-                text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
-                data = json.loads(text)
-                if len(data.get("script", "")) < 500:
-                    raise RuntimeError("Skript zu kurz")
-                log(f"  Skript von {model}: {len(data['script'].split())} Wörter")
-                return data
+                text = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                if as_json:
+                    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+                    return model, json.loads(text)
+                return model, text
             except Exception as e:
                 last_error = e
                 log(f"  ! {model} Versuch {attempt + 1}: {e}")
                 time.sleep(20 * (attempt + 1))
     raise SystemExit(f"Gemini hat nicht geklappt: {last_error}")
+
+
+def write_script(items, datum, prefs):
+    meldungen = "\n".join(
+        f"[{i}] ({it['source']}) {it['title']} — {it['summary']}" for i, it in enumerate(items)
+    )
+    prompt = PROMPT.format(datum=datum, meldungen=meldungen, vorlieben=prefs or "(noch keine)")
+    for _ in range(2):
+        model, data = gemini(prompt, as_json=True)
+        if len(data.get("script", "")) >= 500:
+            log(f"  Skript von {model}: {len(data['script'].split())} Wörter")
+            return data
+        log("  ! Skript zu kurz, neuer Versuch")
+    raise SystemExit("Skript zu kurz")
+
+
+# ---------------------------------------------------------------- Feedback
+PREFS_FILE = ROOT / "vorlieben.md"
+PREFS_PROMPT = """Du pflegst die Vorlieben-Datei für einen privaten Marketing-News-Podcast.
+Sie beschreibt, was der Hörer mag und nicht mag (Themen, Quellen, Länge, Stil, Tiefe).
+
+Aktuelle Datei:
+---
+{aktuell}
+---
+
+Neues Feedback des Hörers (gesprochen, kann Tippfehler haben):
+---
+{feedback}
+---
+
+Schreib die Datei neu: neues Feedback einarbeiten, bei Widersprüchen gewinnt das neuere Feedback,
+Doppeltes zusammenfassen, konkrete Anweisungen formulieren. Kurze Stichpunkte mit "- ",
+höchstens 250 Wörter, auf Deutsch. Gib NUR den neuen Dateiinhalt zurück, ohne Einleitung."""
+
+
+def gh_api(method, path, **kw):
+    return requests.request(
+        method, f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}{path}",
+        headers={"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
+                 "Accept": "application/vnd.github+json"},
+        timeout=30, **kw)
+
+
+def process_feedback():
+    """Liest offene Feedback-Issues, aktualisiert vorlieben.md und schließt die Issues."""
+    prefs = PREFS_FILE.read_text(encoding="utf-8").strip() if PREFS_FILE.exists() else ""
+    if not os.environ.get("GITHUB_TOKEN") or not os.environ.get("GITHUB_REPOSITORY"):
+        return prefs
+    try:
+        r = gh_api("GET", "/issues", params={"state": "open", "per_page": 50})
+        r.raise_for_status()
+        issues = [i for i in r.json() if "pull_request" not in i
+                  and i["title"].lower().startswith("feedback")
+                  and i["user"]["login"].lower() == os.environ["GITHUB_REPOSITORY_OWNER"].lower()]
+    except Exception as e:
+        log(f"  ! Feedback konnte nicht gelesen werden: {e}")
+        return prefs
+    if not issues:
+        log("Kein neues Feedback.")
+        return prefs
+    issues.sort(key=lambda i: i["created_at"])
+    feedback = "\n\n".join(f"[{i['created_at'][:10]}] {i['title']}\n{i['body'] or ''}" for i in issues)
+    log(f"{len(issues)} neues Feedback, aktualisiere Vorlieben ...")
+    try:
+        _, new_prefs = gemini(PREFS_PROMPT.format(aktuell=prefs or "(leer)", feedback=feedback), as_json=False)
+    except (Exception, SystemExit) as e:
+        log(f"  ! Vorlieben nicht aktualisiert, probiere es beim nächsten Lauf: {e}")
+        return prefs
+    PREFS_FILE.write_text(new_prefs.strip() + "\n", encoding="utf-8")
+    for i in issues:
+        gh_api("POST", f"/issues/{i['number']}/comments",
+               json={"body": "Danke! Übernommen in vorlieben.md, gilt ab der nächsten Folge."})
+        gh_api("PATCH", f"/issues/{i['number']}", json={"state": "closed"})
+    return new_prefs.strip()
 
 
 # ---------------------------------------------------------------- Sprache
@@ -227,6 +299,7 @@ def main():
     SITE.mkdir(exist_ok=True)
     EPISODES_DIR.mkdir(exist_ok=True)
     episodes = load_state()
+    prefs = process_feedback()
 
     if not force and now_vienna.weekday() >= 5:
         log("Wochenende, keine Folge.")
@@ -253,7 +326,7 @@ def main():
                    ("Thursday", "Donnerstag"), ("Friday", "Freitag"), ("Saturday", "Samstag"), ("Sunday", "Sonntag")]:
         datum = datum.replace(en, de)
     log("Lasse Skript schreiben ...")
-    data = write_script(items, datum)
+    data = write_script(items, datum, prefs)
 
     stamp = now_vienna.strftime("%Y-%m-%d-%H%M")
     mp3 = EPISODES_DIR / f"{stamp}.mp3"
@@ -263,10 +336,10 @@ def main():
     log(f"  MP3 fertig: {seconds // 60}:{seconds % 60:02d} Min")
 
     used = [items[i] for i in data.get("used", []) if isinstance(i, int) and 0 <= i < len(items)]
-    notes = "Quellen: " + "; ".join(f"{u['source']}: {u['title']}" for u in used)
+    notes = f"Feedback: {site_url}/feedback.html  |  Quellen: " + "; ".join(f"{u['source']}: {u['title']}" for u in used)
     notes_html = "<p>Quellen:</p><ul>" + "".join(
         f'<li><a href="{esc(u["link"])}">{esc(u["source"])}: {esc(u["title"])}</a></li>' for u in used
-    ) + "</ul>"
+    ) + "</ul>" + f'<p><a href="{site_url}/feedback.html?folge={now_vienna:%d.%m.}">Feedback zu dieser Folge geben</a></p>'
 
     episodes.insert(0, {
         "date": today,

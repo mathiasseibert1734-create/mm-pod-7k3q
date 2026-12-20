@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: podcast
@@ -47,13 +48,24 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           FORCE: ${{ inputs.force && '1' || '0' }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           OWNER="${GITHUB_REPOSITORY_OWNER,,}"
           REPO="${GITHUB_REPOSITORY#*/}"
           export SITE_URL="https://${OWNER}.github.io/${REPO}"
-          cp cover.png site/cover.png
+          cp cover.png feedback.html site/
           touch site/.nojekyll
           python podcast.py
+
+      - name: Vorlieben speichern
+        run: |
+          if [ -n "$(git status --porcelain vorlieben.md)" ]; then
+            git config user.name "podcast-bot"
+            git config user.email "podcast-bot@users.noreply.github.com"
+            git add vorlieben.md
+            git commit -q -m "Vorlieben aus Feedback aktualisiert"
+            git push -q
+          fi
 
       - name: Veröffentlichen
         run: |
