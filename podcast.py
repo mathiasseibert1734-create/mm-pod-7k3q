@@ -10,8 +10,6 @@ Umgebungsvariablen:
 """
 import asyncio
 import base64
-import subprocess
-import tempfile
 import html
 import json
 import os
@@ -25,6 +23,7 @@ from zoneinfo import ZoneInfo
 
 import edge_tts
 import feedparser
+import lameenc
 import requests
 from mutagen.mp3 import MP3
 
@@ -290,11 +289,12 @@ def speak_gemini(text, out_path, voice=None, model=None):
                 if attempt == 3:
                     raise RuntimeError("Gemini TTS fehlgeschlagen") from e
                 time.sleep(30 * (attempt + 1))
-    with tempfile.NamedTemporaryFile(suffix=".pcm") as raw:
-        raw.write(pcm)
-        raw.flush()
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", "24000", "-ac", "1",
-                        "-i", raw.name, "-b:a", "64k", str(out_path)], check=True)
+    enc = lameenc.Encoder()
+    enc.set_bit_rate(64)
+    enc.set_in_sample_rate(24000)
+    enc.set_channels(1)
+    enc.set_quality(2)
+    Path(out_path).write_bytes(enc.encode(pcm) + enc.flush())
 
 
 def speak(text, out_path):

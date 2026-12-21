@@ -18,7 +18,7 @@ EDGE = ["de-AT-JonasNeural", "de-AT-IngridNeural", "de-DE-FlorianMultilingualNeu
 GEMINI = ["Charon", "Puck", "Sulafat", "Kore"]
 MODELS = [podcast.CONFIG["gemini_tts_model"], "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview"]
 
-for i, v in enumerate(EDGE, 1):
+for i, v in enumerate(EDGE if os.environ.get("EDGE", "1") == "1" else [], 1):
     try:
         asyncio.run(podcast.speak_edge(TEXT, OUT / f"{i}-edge-{v}.mp3", voice=v))
         print("OK", v)
