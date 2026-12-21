@@ -1,0 +1,31 @@
+name: Hörproben erzeugen
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  samples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Hörproben erzeugen
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python make_samples.py
+      - name: Auf Branch "hoerproben" speichern
+        run: |
+          cd hoerproben
+          git init -q -b hoerproben
+          git config user.name "podcast-bot"
+          git config user.email "podcast-bot@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Hörproben"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" hoerproben

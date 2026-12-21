@@ -9,6 +9,9 @@ Umgebungsvariablen:
   FORCE=1         Folge auch bauen, wenn es heute schon eine gibt / Wochenende ist
 """
 import asyncio
+import base64
+import subprocess
+import tempfile
 import html
 import json
 import os
@@ -236,15 +239,72 @@ def process_feedback():
 
 
 # ---------------------------------------------------------------- Sprache
-async def speak(text, out_path):
+async def speak_edge(text, out_path, voice=None):
     for attempt in range(3):
         try:
-            await edge_tts.Communicate(text, CONFIG["voice"], rate=CONFIG["speech_rate"]).save(str(out_path))
+            await edge_tts.Communicate(text, voice or CONFIG["voice"], rate=CONFIG["speech_rate"]).save(str(out_path))
             return
         except Exception as e:
-            log(f"  ! TTS Versuch {attempt + 1}: {e}")
+            log(f"  ! edge-tts Versuch {attempt + 1}: {e}")
             await asyncio.sleep(15)
     raise SystemExit("Text-to-Speech hat nicht geklappt")
+
+
+def split_text(text, limit=2500):
+    """Teilt das Skript an Satzenden in Stücke, die Gemini TTS sicher verarbeitet."""
+    parts, cur = [], ""
+    for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
+        if cur and len(cur) + len(sentence) > limit:
+            parts.append(cur)
+            cur = ""
+        cur = (cur + " " + sentence).strip()
+    if cur:
+        parts.append(cur)
+    return parts
+
+
+def speak_gemini(text, out_path, voice=None, model=None):
+    voice = voice or CONFIG["gemini_voice"]
+    model = model or CONFIG["gemini_tts_model"]
+    pcm = b""
+    for n, chunk in enumerate(split_text(text), 1):
+        body = {
+            "contents": [{"parts": [{"text": f"{CONFIG['tts_style']}\n\n{chunk}"}]}],
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
+            },
+        }
+        for attempt in range(4):
+            try:
+                r = requests.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"], "Content-Type": "application/json"},
+                    json=body, timeout=300)
+                if r.status_code != 200:
+                    raise RuntimeError(f"{r.status_code}: {r.text[:200]}")
+                pcm += base64.b64decode(r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]["data"])
+                break
+            except Exception as e:
+                log(f"  ! Gemini TTS Teil {n} Versuch {attempt + 1}: {e}")
+                if attempt == 3:
+                    raise RuntimeError("Gemini TTS fehlgeschlagen") from e
+                time.sleep(30 * (attempt + 1))
+    with tempfile.NamedTemporaryFile(suffix=".pcm") as raw:
+        raw.write(pcm)
+        raw.flush()
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", "24000", "-ac", "1",
+                        "-i", raw.name, "-b:a", "64k", str(out_path)], check=True)
+
+
+def speak(text, out_path):
+    if CONFIG.get("tts_engine") == "gemini":
+        try:
+            speak_gemini(text, out_path)
+            return
+        except Exception as e:
+            log(f"  ! Gemini-Stimme ging nicht ({e}), nehme Ersatzstimme")
+    asyncio.run(speak_edge(text, out_path))
 
 
 # ---------------------------------------------------------------- Feed
@@ -331,7 +391,7 @@ def main():
     stamp = now_vienna.strftime("%Y-%m-%d-%H%M")
     mp3 = EPISODES_DIR / f"{stamp}.mp3"
     log("Erzeuge Audio ...")
-    asyncio.run(speak(data["script"], mp3))
+    speak(data["script"], mp3)
     seconds = int(MP3(str(mp3)).info.length)
     log(f"  MP3 fertig: {seconds // 60}:{seconds % 60:02d} Min")
 
