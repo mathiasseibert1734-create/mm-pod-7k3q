@@ -5,7 +5,7 @@
   "tts_engine": "edge",
   "gemini_tts_model": "gemini-3.8-flash-tts",
   "gemini_voice": "Charon",
-  "tts_style": "Read aloud in German, in a warm, relaxed and upbeat podcast host tone, at a lively pace:",
+  "tts_style": "",
   "voice": "de-AT-JonasNeural",
   "speech_rate": "+5%",
   "gemini_models": [

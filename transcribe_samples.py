@@ -1,6 +1,6 @@
 """Lässt Gemini die Gemini-Hörproben abschreiben (Kontrolle, ob nur der Text gesprochen wird)."""
 import base64, glob, os, requests
-for f in sorted(glob.glob("hoerproben/*gemini*.mp3"))[:2]:
+for f in sorted(glob.glob("hoerproben/*gemini*.mp3")):
     body = {"contents": [{"parts": [
         {"inlineData": {"mimeType": "audio/mpeg", "data": base64.b64encode(open(f, "rb").read()).decode()}},
         {"text": "Schreib wortwörtlich ab, was in dieser Aufnahme gesprochen wird."}]}]}

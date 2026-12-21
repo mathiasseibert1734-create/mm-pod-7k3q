@@ -268,7 +268,7 @@ def speak_gemini(text, out_path, voice=None, model=None):
     pcm = b""
     for n, chunk in enumerate(split_text(text), 1):
         body = {
-            "contents": [{"parts": [{"text": f"{CONFIG['tts_style']} {chunk}"}]}],
+            "contents": [{"parts": [{"text": (CONFIG.get("tts_style", "") + " " + chunk).strip()}]}],
             "generationConfig": {
                 "responseModalities": ["AUDIO"],
                 "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
