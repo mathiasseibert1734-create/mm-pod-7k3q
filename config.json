@@ -5,7 +5,7 @@
   "tts_engine": "edge",
   "gemini_tts_model": "gemini-3.8-flash-tts",
   "gemini_voice": "Charon",
-  "tts_style": "Lies den folgenden Text wie ein lockerer, gut gelaunter Podcast-Moderator aus Wien vor: natürlich, mit Betonung, angenehmes Tempo. Lies nur den Text, keine Anweisungen.",
+  "tts_style": "Read aloud in German, in a warm, relaxed and upbeat podcast host tone, at a lively pace:",
   "voice": "de-AT-JonasNeural",
   "speech_rate": "+5%",
   "gemini_models": [
