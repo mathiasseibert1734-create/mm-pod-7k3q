@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Feedback – Marketing Morning</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; }
+  main { max-width: 520px; margin: 0 auto; padding: 24px 18px 40px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.hint { color: #94a3b8; margin: 0 0 20px; font-size: 15px; }
+  label { display: block; font-size: 14px; color: #94a3b8; margin: 16px 0 6px; }
+  select, textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px;
+    background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 10px; padding: 12px; }
+  textarea { min-height: 160px; resize: vertical; }
+  #mic { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%;
+    margin-top: 20px; padding: 22px; font-size: 20px; font-weight: 600; border: 0; border-radius: 16px;
+    background: #f97316; color: #fff; }
+  #mic.on { background: #dc2626; }
+  #send { width: 100%; margin-top: 14px; padding: 16px; font-size: 17px; font-weight: 600;
+    border: 0; border-radius: 14px; background: #334155; color: #fff; }
+  #send:enabled { background: #2563eb; }
+  #status { min-height: 20px; margin-top: 10px; font-size: 14px; color: #94a3b8; }
+  .quick { display: flex; flex-wrap: wrap; gap: 8px; }
+  .quick button { padding: 8px 12px; border-radius: 999px; border: 1px solid #334155;
+    background: #1e293b; color: #e2e8f0; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Feedback zur Folge</h1>
+  <p class="hint">Sag einfach, was dir gefallen hat und was nicht. Die nächsten Folgen richten sich danach.</p>
+
+  <label for="ep">Welche Folge?</label>
+  <select id="ep"><option value="">Allgemein (keine bestimmte Folge)</option></select>
+
+  <button id="mic" type="button">🎤 Aufnehmen</button>
+  <div id="status"></div>
+
+  <label for="text">Dein Feedback</label>
+  <textarea id="text" placeholder="z. B. Mehr zu Google Ads, weniger KI-Hype. Die Folge war zu lang."></textarea>
+
+  <label>Schnell hinzufügen</label>
+  <div class="quick">
+    <button type="button">Zu lang</button>
+    <button type="button">Zu kurz</button>
+    <button type="button">Mehr Details</button>
+    <button type="button">Weniger KI-Themen</button>
+    <button type="button">Mehr Paid Ads</button>
+    <button type="button">Mehr SEO</button>
+    <button type="button">Super so</button>
+  </div>
+
+  <button id="send" type="button" disabled>Absenden</button>
+  <p class="hint" style="margin-top:12px">Danach öffnet sich GitHub. Dort nur noch auf <b>Create</b> bzw. <b>Submit new issue</b> tippen.</p>
+</main>
+<script>
+  // Repo-Adresse aus der Seiten-Adresse ableiten: https://NAME.github.io/REPO/feedback.html
+  const owner = location.hostname.split(".")[0];
+  const repo = location.pathname.split("/").filter(Boolean)[0];
+  const ep = document.getElementById("ep");
+  const text = document.getElementById("text");
+  const send = document.getElementById("send");
+  const mic = document.getElementById("mic");
+  const status = document.getElementById("status");
+
+  fetch("episodes.json", { cache: "no-store" }).then(r => r.json()).then(list => {
+    list.slice(0, 10).forEach((e, i) => {
+      const o = document.createElement("option");
+      o.value = e.title; o.textContent = e.title;
+      ep.appendChild(o);
+      if (i === 0) o.selected = true;
+    });
+    const wanted = new URLSearchParams(location.search).get("folge");
+    if (wanted) [...ep.options].forEach(o => { if (o.value.startsWith(wanted)) o.selected = true; });
+  }).catch(() => {});
+
+  const update = () => { send.disabled = !text.value.trim(); };
+  text.addEventListener("input", update);
+  document.querySelectorAll(".quick button").forEach(b => b.addEventListener("click", () => {
+    text.value = (text.value.trim() ? text.value.trim() + ". " : "") + b.textContent;
+    update();
+  }));
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, listening = false, base = "";
+  if (!SR) {
+    mic.textContent = "🎤 Tipp ins Feld und nutze das Mikro deiner Tastatur";
+    mic.disabled = true; mic.style.background = "#334155"; mic.style.fontSize = "15px";
+  } else {
+    rec = new SR();
+    rec.lang = "de-AT";
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onresult = (ev) => {
+      let finalText = "", interim = "";
+      for (let i = 0; i < ev.results.length; i++) {
+        const t = ev.results[i][0].transcript;
+        if (ev.results[i].isFinal) finalText += t + " "; else interim += t;
+      }
+      text.value = (base ? base + " " : "") + (finalText + interim).trim();
+      update();
+    };
+    rec.onerror = (ev) => { status.textContent = "Mikro-Fehler: " + ev.error + ". Du kannst auch tippen."; };
+    rec.onend = () => { listening = false; mic.classList.remove("on"); mic.textContent = "🎤 Aufnehmen"; };
+    mic.addEventListener("click", () => {
+      if (listening) { rec.stop(); return; }
+      base = text.value.trim();
+      rec.start();
+      listening = true; mic.classList.add("on"); mic.textContent = "⏹ Stopp";
+      status.textContent = "Ich höre zu …";
+    });
+  }
+
+  send.addEventListener("click", () => {
+    const folge = ep.value || "allgemein";
+    const day = new Date().toLocaleDateString("de-AT");
+    const title = "Feedback " + day + (ep.value ? " zu " + ep.value.slice(0, 6) : "");
+    const body = "Folge: " + folge + "\n\n" + text.value.trim();
+    const url = `https://github.com/${owner}/${repo}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+    location.href = url;
+  });
+</script>
+</body>
+</html>
